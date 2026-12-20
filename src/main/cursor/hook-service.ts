@@ -101,7 +101,7 @@ function parseErrorStatus(configPath: string, detail: string): AgentHookInstallS
 }
 
 export class CursorHookService {
-  async refreshManagedScripts(): Promise<void> {
+  async refreshManagedScripts(options: { existingOnly?: boolean } = {}): Promise<void> {
     const scriptPath = getManagedScriptPath()
     if (process.platform === 'win32' && (await scriptStillExists(scriptPath))) {
       await restoreManagedScript(
@@ -109,7 +109,10 @@ export class CursorHookService {
         getWindowsPromptWrapperScript()
       )
     }
-    await refreshManagedScriptIfPresent(scriptPath, getManagedScript())
+    const present = await refreshManagedScriptIfPresent(scriptPath, getManagedScript())
+    if (options.existingOnly && !present) {
+      return
+    }
     // Cursor desktop runs these entries without the CLI that gates install(); update only what Orca already owns.
     const scan = await scanManagedEntries(getConfigPath(), scriptPath)
     if (scan.outdated) {

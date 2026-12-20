@@ -13,6 +13,7 @@ vi.mock('../agent-hooks/installation/scripts/windows-native-hook-publish', () =>
   publishBundledWindowsNativeHookExecutable: vi.fn(async () => {})
 }))
 
+import { getWindowsWrapperScript } from './hook-script'
 import { AntigravityHookService } from './hook-service'
 
 const originalPlatform = process.platform
@@ -53,7 +54,7 @@ describe('AntigravityHookService Windows runtime path', () => {
 
     await service.refreshManagedScripts()
 
-    expect(readFileSync(wrapperPath, 'utf8')).not.toContain('{"decision":"ask"}')
+    expect(readFileSync(wrapperPath, 'utf8')).toBe(getWindowsWrapperScript('PreToolUse'))
     expect(existsSync(scriptPath())).toBe(false)
     expect(provider).not.toHaveBeenCalled()
   })

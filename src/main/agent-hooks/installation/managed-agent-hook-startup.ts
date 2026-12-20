@@ -20,6 +20,7 @@ export function reconcileStartupManagedAgentHooks(host: {
       }
       if (!enabledAtStart) {
         return refreshManagedAgentHookScripts({
+          existingOnly: true,
           shouldContinue: () => !host.isQuitting()
         })
       }

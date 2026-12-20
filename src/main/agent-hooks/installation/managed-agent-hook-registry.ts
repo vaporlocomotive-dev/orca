@@ -38,7 +38,11 @@ export type ManagedAgentHookInstaller = readonly [
     options?: ManagedAgentHookInstallOptions
   ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
-export type ManagedAgentHookScriptRefresher = readonly [HookInstallAgent, () => Promise<void>]
+export type ManagedAgentHookScriptRefreshOptions = { existingOnly?: boolean }
+export type ManagedAgentHookScriptRefresher = readonly [
+  HookInstallAgent,
+  (options?: ManagedAgentHookScriptRefreshOptions) => Promise<void>
+]
 export type ManagedAgentHookRemover = readonly [
   HookInstallAgent,
   (
@@ -91,7 +95,7 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
   ['qwen-code', () => qwenCodeHookService.refreshManagedScripts()],
   ['codebuddy', () => codebuddyHookService.refreshManagedScripts()],
   ['antigravity', () => antigravityHookService.refreshManagedScripts()],
-  ['cursor', () => cursorHookService.refreshManagedScripts()],
+  ['cursor', (options) => cursorHookService.refreshManagedScripts(options)],
   ['droid', () => droidHookService.refreshManagedScripts()],
   ['command-code', () => commandCodeHookService.refreshManagedScripts()],
   ['grok', () => grokHookService.refreshManagedScripts()],

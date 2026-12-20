@@ -70,6 +70,14 @@ export class AntigravityHookService {
   }
 
   async refreshManagedScripts(): Promise<void> {
+    if (process.platform === 'win32') {
+      for (const event of ANTIGRAVITY_EVENTS) {
+        await refreshManagedScriptIfPresent(
+          getAntigravityWindowsWrapperScriptPath(event),
+          getWindowsWrapperScript(event.eventName)
+        )
+      }
+    }
     const corePresent =
       process.platform !== 'win32' ||
       (await scriptStillExists(getAntigravityManagedScriptPath())) ||
@@ -96,14 +104,6 @@ export class AntigravityHookService {
         getAntigravityTuiStateScriptPath(),
         getAntigravityTuiStateScript('local', runtimePath)
       )
-    }
-    if (process.platform === 'win32') {
-      for (const event of ANTIGRAVITY_EVENTS) {
-        await refreshManagedScriptIfPresent(
-          getAntigravityWindowsWrapperScriptPath(event),
-          getWindowsWrapperScript(event.eventName)
-        )
-      }
     }
     const configPath = getAntigravityHookConfigPath()
     const raw = await readFile(configPath, 'utf8').catch(() => null)

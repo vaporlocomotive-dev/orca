@@ -139,6 +139,45 @@ describe('managed agent hook stale script refresh (#70652)', () => {
     expect(detectCli).not.toHaveBeenCalled()
   })
 
+  it('keeps absent Cursor scripts absent when refreshing with status hooks disabled', async () => {
+    const cursorDir = join(home.dir, '.cursor')
+    const cursorConfigPath = join(cursorDir, 'hooks.json')
+    const cursorCmdPath = join(hooksDir(), 'cursor-hook.cmd')
+    const cursorShPath = join(hooksDir(), 'cursor-hook.sh')
+    const staleCursorConfig = `${JSON.stringify(
+      {
+        version: 1,
+        hooks: {
+          stop: [{ command: 'C:/old/.orca/agent-hooks/cursor-hook.cmd' }]
+        }
+      },
+      null,
+      2
+    )}\n`
+    mkdirSync(cursorDir, { recursive: true })
+    writeFileSync(cursorConfigPath, staleCursorConfig)
+
+    reconcileStartupManagedAgentHooks({
+      getSettings: () => ({ agentStatusHooksEnabled: false }),
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    await vi.waitFor(() => {
+      expect(readFileSync(coreScriptPath(), 'utf8')).not.toContain('{"decision":"ask"}')
+    })
+
+    await applyAgentStatusHooksEnabled(
+      false,
+      { agentStatusHooksEnabled: false },
+      { keepSharedEntries: true, agents: ['cursor'] }
+    )
+
+    expect(existsSync(cursorCmdPath)).toBe(false)
+    expect(existsSync(cursorShPath)).toBe(false)
+    expect(readFileSync(cursorConfigPath, 'utf8')).toBe(staleCursorConfig)
+    expect(detectCli).not.toHaveBeenCalled()
+  })
+
   it.skipIf(process.platform !== 'win32')(
     'prints nothing from the refreshed PreToolUse wrapper with and without the core script',
     async () => {

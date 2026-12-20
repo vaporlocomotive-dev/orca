@@ -22,7 +22,8 @@ import {
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookInstaller,
-  type ManagedAgentHookInstallOptions
+  type ManagedAgentHookInstallOptions,
+  type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
 import {
   clearManagedAgentHookOutcomes,
@@ -45,7 +46,8 @@ type InstallOptions = {
   agents?: readonly AgentHookTarget[]
 }
 
-type RefreshOptions = Pick<InstallOptions, 'agents'> & { shouldContinue?: () => boolean }
+type RefreshOptions = Pick<InstallOptions, 'agents'> &
+  ManagedAgentHookScriptRefreshOptions & { shouldContinue?: () => boolean }
 
 type ApplyOptions = InstallOptions & {
   /** Off means skip, never remove: another Orca's panes run on these same user-global entries. */
@@ -138,7 +140,7 @@ export async function refreshManagedAgentHookScripts(options: RefreshOptions = {
       continue
     }
     try {
-      await refresh()
+      await refresh(options.existingOnly ? { existingOnly: true } : undefined)
     } catch (error) {
       console.error(`[agent-hooks] Failed to refresh ${agent} managed script:`, error)
     }
@@ -274,7 +276,7 @@ export async function applyAgentStatusHooksEnabled(
 ): Promise<AgentHookInstallStatus[]> {
   if (!enabled) {
     if (options.keepSharedEntries) {
-      await refreshManagedAgentHookScripts({ agents: options.agents })
+      await refreshManagedAgentHookScripts({ agents: options.agents, existingOnly: true })
       return await getManagedAgentHookStatuses()
     }
     return await removeManagedAgentHooks({
