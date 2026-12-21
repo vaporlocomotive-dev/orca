@@ -7,12 +7,18 @@ import { startedMainTerminalSurfaces } from '../../terminal/surface/main-termina
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
 import { closeInMainLayout } from './main-layout-close-command'
 
-type HandleTarget = { worktreeId: string; ptyId: string | null; tabId?: string; leafId?: string }
+type HandleTarget = {
+  worktreeId: string
+  ptyId: string | null
+  incarnationId?: string | null
+  tabId?: string
+  leafId?: string
+}
 
 export type MainHandleCloseHost = {
   runtime: object
   /** The handle's live terminal, when it names one. */
-  livePty: () => { ptyId: string; worktreeId: string } | null
+  livePty: () => { ptyId: string; worktreeId: string; incarnationId?: string | null } | null
   /** The handle's pane in the runtime graph; throws as a stale handle does. */
   liveLeaf: () => { worktreeId: string; tabId: string; leafId: string; ptyId: string | null }
   applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
@@ -75,10 +81,15 @@ export async function closeMainOwnedPaneByHandle(
     }
     return null
   }
-  // A pane a concurrent close already took is stale unless its live PTY survived without a pane.
+  // A pane a concurrent close already took is stale unless the same live PTY survived without a pane.
   if (close.outcome === 'gone') {
     surfaces.republish()
-    if (target.ptyId && host.livePty()) {
+    const surviving = host.livePty()
+    const samePty =
+      Boolean(target.ptyId) &&
+      surviving?.ptyId === target.ptyId &&
+      (!target.incarnationId || surviving.incarnationId === target.incarnationId)
+    if (samePty) {
       return null
     }
     throw new Error('terminal_handle_stale')

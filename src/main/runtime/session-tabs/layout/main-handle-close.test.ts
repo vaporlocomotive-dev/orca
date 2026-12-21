@@ -96,12 +96,12 @@ describe('closeMainOwnedPaneByHandle (#18191)', () => {
     )
   })
 
-  it('handles concurrent tab_not_found by falling back when the PTY survives and throwing when it does not', async () => {
+  it('handles concurrent tab_not_found by falling back only when the same PTY survives', async () => {
     const republish = vi.fn()
     mockState.surfaces!.republish = republish
     const livePty = vi
       .fn<MainHandleCloseHost['livePty']>()
-      .mockReturnValue({ ptyId: PTY_ID, worktreeId: WORKTREE_ID })
+      .mockReturnValue({ ptyId: PTY_ID, worktreeId: WORKTREE_ID, incarnationId: 'inc-1' })
     const { host } = makeHost({
       livePty,
       applyLayoutCommand: vi.fn<MainHandleCloseHost['applyLayoutCommand']>(async () => ({
@@ -113,14 +113,20 @@ describe('closeMainOwnedPaneByHandle (#18191)', () => {
     await expect(closeMainOwnedPaneByHandle(host, HANDLE, true)).resolves.toBeNull()
     expect(republish).toHaveBeenCalledTimes(2)
 
-    republish.mockClear()
-    livePty
-      .mockReturnValueOnce({ ptyId: PTY_ID, worktreeId: WORKTREE_ID })
-      .mockReturnValueOnce(null)
-    await expect(closeMainOwnedPaneByHandle(host, HANDLE, true)).rejects.toThrow(
-      'terminal_handle_stale'
-    )
-    expect(republish).toHaveBeenCalledTimes(2)
+    for (const replacement of [
+      null,
+      { ptyId: 'pty-successor', worktreeId: WORKTREE_ID, incarnationId: 'inc-1' },
+      { ptyId: PTY_ID, worktreeId: WORKTREE_ID, incarnationId: 'inc-successor' }
+    ]) {
+      republish.mockClear()
+      livePty
+        .mockReturnValueOnce({ ptyId: PTY_ID, worktreeId: WORKTREE_ID, incarnationId: 'inc-1' })
+        .mockReturnValueOnce(replacement)
+      await expect(closeMainOwnedPaneByHandle(host, HANDLE, true)).rejects.toThrow(
+        'terminal_handle_stale'
+      )
+      expect(republish).toHaveBeenCalledTimes(2)
+    }
   })
 
   it('reports the addressed stop verdict on wholeTab closes instead of hardcoding ptyKilled: false', async () => {
