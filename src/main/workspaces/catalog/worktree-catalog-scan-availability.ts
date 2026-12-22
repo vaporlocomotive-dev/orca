@@ -55,10 +55,13 @@ export async function listRegisteredWorktreeCatalog(
     return annotateSparseCheckoutStatus(repoPath, rows, options)
   }
   let catalogRows = rows
+  const isWslPath = Boolean(options.wslDistro) || isWslUncPath(repoPath)
   const hasDirectRootRow = rows.some(
     (row) => !row.prunable && areWorktreePathsEqual(row.path, repoPath)
   )
-  if (!hasDirectRootRow) {
+  const skipCanonicalRewrite =
+    hasDirectRootRow || (isWslPath && rows.some((row) => rowProvesRegisteredRoot(row, repoPath)))
+  if (!skipCanonicalRewrite) {
     const canonicalRows = await resolveCanonicalRootRows(repoPath, rows, options)
     if (canonicalRows) {
       catalogRows = canonicalRows
@@ -147,7 +150,7 @@ async function resolveCanonicalRootRows(
       proved = true
     }
   }
-  if (!proved && process.platform === 'darwin') {
+  if (directMatchedIndices.length === 0 && process.platform === 'darwin') {
     const fold = (path: string): string => path.normalize('NFC').toLowerCase()
     // Matching spellings only narrow candidates. The filesystem must still prove the alias.
     const folded = fold(canonical)

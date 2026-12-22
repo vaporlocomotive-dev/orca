@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { gitListingDrivePathSpelling } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
@@ -15,8 +16,8 @@ beforeEach(() => {
   scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-folder-upgrade-path-')))
 })
 
-afterEach(() => {
-  rmSync(scratch, { recursive: true, force: true })
+afterEach(async () => {
+  await removeTree(scratch)
 })
 
 it('preserves verbatim repo.path when a symlinked listing matches repo.path with forward slashes (#76125)', async () => {

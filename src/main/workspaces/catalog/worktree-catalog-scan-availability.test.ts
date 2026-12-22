@@ -10,8 +10,7 @@ import { removeTree } from '../../../shared/file-write/windows-transient-lock-re
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
 import {
   areWorktreePathsEqual,
-  dedupeWorktreesByPath,
-  gitListingDrivePathSpelling
+  dedupeWorktreesByPath
 } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   isUnavailableWorktreeCatalogRoot,
@@ -137,10 +136,13 @@ it('rejects an ancestor repository whose only rows under the empty mount are unp
   )
 })
 
+const expectedListingPath = (path: string): string =>
+  process.platform === 'win32' ? path.replace(/\\/g, '/') : path
+
 it('preserves the registered symlink path for the main worktree after a repository root rename (#76125)', async () => {
   const original = join(scratch, 'original')
   const renamed = join(scratch, 'renamed')
-  const expectedMain = gitListingDrivePathSpelling(original)
+  const expectedMain = expectedListingPath(original)
   await mkdir(original)
   await git(original, 'init', '-qb', 'main')
   await git(original, 'commit', '--allow-empty', '-qm', 'seed')
@@ -159,7 +161,7 @@ it('rewrites only the main worktree row when external and nested linked worktree
   const renamed = join(scratch, 'repo-renamed')
   const externalWt = join(scratch, 'external-wt')
   const nestedWt = join(original, '.worktrees', 'nested')
-  const expectedMain = gitListingDrivePathSpelling(original)
+  const expectedMain = expectedListingPath(original)
   await mkdir(original)
   await git(original, 'init', '-qb', 'main')
   await git(original, 'commit', '--allow-empty', '-qm', 'seed')
@@ -182,4 +184,11 @@ it('rewrites only the main worktree row when external and nested linked worktree
     expect(areWorktreePathsEqual(row.path, original)).toBe(false)
   }
   expect(linkedRows.some((row) => areWorktreePathsEqual(row.path, externalWt))).toBe(true)
+  expect(
+    linkedRows.some(
+      (row) =>
+        areWorktreePathsEqual(row.path, nestedWt) ||
+        areWorktreePathsEqual(row.path, join(renamed, '.worktrees', 'nested'))
+    )
+  ).toBe(true)
 })
