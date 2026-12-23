@@ -19,7 +19,11 @@ import type { ExecutionHostRegistryEntry } from '../../execution-host/execution-
 import {
   executionHostRouteId,
   foldRelayedWslDirectCopies,
-  relayedWslDirectCopies
+  foldRelayedWslDirectDuplicateRows,
+  relayedWslDirectCopies,
+  retainedRelayedWslParentIdentities,
+  withoutRelayedWslDirectDuplicateFolderWorkspaces,
+  withoutRelayedWslDirectDuplicateWorktrees
 } from './relayed-wsl-direct-copies'
 import { toRelayedWslHostEnvironmentId } from './relayed-wsl-host-id'
 import { relayedWslHostsFrom } from './relayed-wsl-host-rows'
@@ -304,5 +308,93 @@ describe('a relayed WSL host this client also pairs directly', () => {
         ])
       )
     ).toBe('Ubuntu box')
+  })
+
+  it('drops relayed duplicate worktree and folder rows only when the direct twin is present (#78589)', () => {
+    const directId = toRuntimeExecutionHostId(DIRECT)
+    const relayedId = toRuntimeExecutionHostId(RELAYED)
+    const copies = new Map([[RELAYED, DIRECT]])
+    const directWt = { id: 'wt-1', hostId: directId }
+    const relayedWt = { id: 'wt-1', hostId: relayedId }
+    const relayedOnlyWt = { id: 'wt-only', hostId: relayedId }
+    const rows = [directWt, relayedWt, relayedOnlyWt]
+
+    expect(withoutRelayedWslDirectDuplicateWorktrees(rows, copies)).toEqual([
+      directWt,
+      relayedOnlyWt
+    ])
+    expect(withoutRelayedWslDirectDuplicateWorktrees(rows, new Map())).toBe(rows)
+    const onlyRelayed = [relayedWt]
+    expect(withoutRelayedWslDirectDuplicateWorktrees(onlyRelayed, copies)).toBe(onlyRelayed)
+
+    const directFolder = { id: 'folder-1', executionHostId: directId }
+    const relayedFolder = { id: 'folder-1', executionHostId: relayedId }
+    const relayedOnlyFolder = { id: 'folder-only', executionHostId: relayedId }
+    const folders = [directFolder, relayedFolder, relayedOnlyFolder]
+
+    expect(withoutRelayedWslDirectDuplicateFolderWorkspaces(folders, copies)).toEqual([
+      directFolder,
+      relayedOnlyFolder
+    ])
+    expect(withoutRelayedWslDirectDuplicateFolderWorkspaces([relayedFolder], copies)).toEqual([
+      relayedFolder
+    ])
+
+    const visibleChild = { id: 'wt-relayed-child', hostId: relayedId }
+    const retained = retainedRelayedWslParentIdentities(
+      [directWt, relayedWt, visibleChild],
+      copies,
+      new Map([[`${relayedId}|wt-relayed-child`, `${relayedId}|folder:folder-1`]]),
+      () => undefined
+    )
+    expect(withoutRelayedWslDirectDuplicateFolderWorkspaces(folders, copies, retained)).toEqual(
+      folders
+    )
+    const unlinkedChild = { id: 'wt-unlinked', hostId: relayedId }
+    expect(
+      foldRelayedWslDirectDuplicateRows({
+        worktrees: [directWt, relayedWt, visibleChild, unlinkedChild],
+        folderWorkspaces: folders,
+        directCopies: copies,
+        lineageParentIdentities: new Map([
+          [`${relayedId}|wt-relayed-child`, `${relayedId}|folder:folder-1`]
+        ]),
+        parentIdOf: (row) => (row.id === 'wt-unlinked' ? 'wt-1' : undefined)
+      })
+    ).toEqual({
+      worktrees: [directWt, visibleChild, unlinkedChild],
+      folderWorkspaces: folders
+    })
+
+    const crossStoreChild = { id: 'wt-local-child', hostId: toSshExecutionHostId('box') }
+    expect(
+      foldRelayedWslDirectDuplicateRows({
+        worktrees: [directWt, relayedWt, crossStoreChild],
+        folderWorkspaces: folders,
+        directCopies: copies,
+        lineageParentIdentities: new Map([
+          [`${crossStoreChild.hostId}|wt-local-child`, `${relayedId}|wt-1`]
+        ])
+      }).worktrees
+    ).toEqual([directWt, relayedWt, crossStoreChild])
+
+    const parentMap = new Map([
+      ['wt-relayed-child', 'wt-mid'],
+      ['wt-mid', 'wt-1']
+    ])
+    const midRelayed = { id: 'wt-mid', hostId: relayedId }
+    const multiHop = retainedRelayedWslParentIdentities(
+      [directWt, relayedWt, midRelayed, visibleChild],
+      copies,
+      undefined,
+      (row) => parentMap.get(row.id)
+    )
+    expect(
+      withoutRelayedWslDirectDuplicateWorktrees(
+        [directWt, relayedWt, midRelayed, visibleChild],
+        copies,
+        multiHop
+      )
+    ).toEqual([directWt, relayedWt, midRelayed, visibleChild])
   })
 })

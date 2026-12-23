@@ -13,6 +13,8 @@ import {
 import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import type { WorktreeLineage } from '../worktree/lineage-types'
 import type { Worktree } from '../worktree/types'
+import { toRuntimeExecutionHostId } from '../execution-host/execution-host'
+import { toRelayedWslHostEnvironmentId } from '../remote-runtime/relay/relayed-wsl-host-id'
 import { selectVisibleSidebarWorktrees } from './selection/visible-worktrees'
 import { planSidebarRows } from './sidebar-row-plan'
 
@@ -222,4 +224,82 @@ it('reads each parent link once for a deep chain below a folder project', () => 
   })
   expect(visible).toHaveLength(depth + 1)
   expect(parents.reads).toBeLessThanOrEqual(depth + 1)
+})
+
+it('keeps a relayed hidden child when its direct twin lacks a shown folder anchor (#78589)', () => {
+  const directEnv = 'env-wsl-direct'
+  const relayedEnv = toRelayedWslHostEnvironmentId({
+    pairedEnvironmentId: 'env-win',
+    hostEnvironmentId: 'wsl:Ubuntu'
+  })
+  const directHost = toRuntimeExecutionHostId(directEnv)
+  const relayedHost = toRuntimeExecutionHostId(relayedEnv)
+  const hiddenRepos = [
+    repo('hidden-app', { kind: 'git', hiddenAt: 1, executionHostId: directHost }),
+    repo('hidden-app', { kind: 'git', hiddenAt: 1, executionHostId: relayedHost })
+  ]
+  const directChild = worktree('wt-c', 'hidden-app', { hostId: directHost })
+  const relayedChild = worktree('wt-c', 'hidden-app', { hostId: relayedHost })
+  const relayedFolder = {
+    id: 'folder-f',
+    projectGroupId: 'grp-1',
+    name: 'Folder F',
+    folderPath: '/src/folder-f',
+    executionHostId: relayedHost,
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0,
+    createdAt: 0,
+    updatedAt: 0
+  }
+  const projectGroup = {
+    id: 'grp-1',
+    name: 'Group',
+    parentPath: null,
+    parentGroupId: null,
+    createdFrom: 'manual' as const,
+    tabOrder: 0,
+    isCollapsed: false,
+    color: null,
+    createdAt: 0,
+    updatedAt: 0
+  }
+  const hiddenProjects = indexHiddenProjects(hiddenRepos, directHost)
+  const plan = planSidebarRows({
+    groupBy: 'repo',
+    sortBy: 'smart',
+    worktrees: [directChild, relayedChild],
+    repoMap: new Map(hiddenRepos.map((entry) => [entry.id, entry])),
+    repos: hiddenRepos,
+    prGroupOf: () => 'in-progress',
+    workspaceStatuses: cloneDefaultWorkspaceStatuses(),
+    projectOrderBy: 'manual',
+    lineageById: {},
+    lineageParentIdentities: new Map([
+      [getWorktreeHostIdentity(directChild), `${directHost}|folder:folder-f`],
+      [getWorktreeHostIdentity(relayedChild), `${relayedHost}|folder:folder-f`]
+    ]),
+    worktreeMap: new Map(),
+    nestLineage: true,
+    projectGroups: [projectGroup],
+    placeholderRepoIds: new Set(),
+    importedWorktreesByRepo: new Map(),
+    newExternalWorktreesInboxByRepo: new Map(),
+    pendingCreations: [],
+    folderWorkspaces: [relayedFolder],
+    defaultHostId: directHost,
+    pinnedDisplayPolicy: 'single-location',
+    filterRepoIds: [],
+    hiddenProjects,
+    relayedWslDirectCopies: new Map([[relayedEnv, directEnv]])
+  })
+  const renderedIds = plan
+    .render(new Set())
+    .flatMap((row) => (row.type === 'item' ? [getWorktreeHostIdentity(row.worktree)] : []))
+  expect(renderedIds).toContain(getWorktreeHostIdentity(relayedChild))
+  expect(renderedIds).not.toContain(getWorktreeHostIdentity(directChild))
 })
